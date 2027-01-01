@@ -172,6 +172,20 @@ export class SQLiteInstance {
     }
 
     /**
+     * Toggles whether 64-bit integer columns are returned as BigInt values
+     *
+     * This sets the connection-level default so that every statement prepared
+     * after this call inherits the setting. When enabled, integer columns and
+     * the insert row id are returned as BigInt to preserve full 64-bit
+     * precision; when disabled, they are returned as JS numbers.
+     *
+     * @param value
+     */
+    public setSafeIntegers (value: boolean): void {
+        this.database.defaultSafeIntegers(value);
+    }
+
+    /**
      * Performs an individual query and returns the result
      *
      * @param query
@@ -282,7 +296,9 @@ export class SQLiteInstance {
 
         const info = stmt.run(...query.values ?? []);
 
-        const insertId = parseInt(info.lastInsertRowid.toString() ?? '') || 0;
+        // Return the raw row id so that its precision is preserved. When safe
+        // integers are enabled this is a BigInt; otherwise it is a number.
+        const insertId = info.lastInsertRowid;
 
         return [
             [],
@@ -326,7 +342,7 @@ export class SQLiteInstance {
                         throw error;
                     }
 
-                    throw new Error(error.toString());
+                    throw new Error(error.toString(), { cause: error });
                 }
             }
 

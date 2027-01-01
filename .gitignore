@@ -173,3 +173,12 @@ docs/
 *.db
 *.sqlite3
 *.sqlite*
+
+# Yarn (Berry / corepack managed)
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+.pnp.*

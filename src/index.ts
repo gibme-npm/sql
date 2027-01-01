@@ -25,7 +25,7 @@ import Database from './database';
 import MariaDB from './mariadb';
 import { config } from 'dotenv';
 
-config();
+config({ quiet: true });
 
 export const createConnection = (
     database_type: Database.Type = parseInt(process.env.SQL_TYPE || '2') || Database.Type.SQLITE,

@@ -754,7 +754,7 @@ export namespace Database {
         export type MetaData = {
             changedRows: number;
             affectedRows: number;
-            insertId?: number;
+            insertId?: number | bigint;
             length: number;
         }
 

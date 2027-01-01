@@ -64,11 +64,14 @@ const client = new MySQL({
     database: 'somedatabase',
     connectTimeout: 30_000,  // default: 30000 ms
     useSSL: false,           // default: false
-    rejectUnauthorized: false // default: false
+    rejectUnauthorized: false,// default: false
+    safeIntegers: false      // default: false (returns 64-bit integers and insertId as BigInt when true)
 });
 ```
 
 The MySQL driver accepts all [`mariadb.PoolConfig`](https://github.com/mariadb-corporation/mariadb-connector-nodejs) options in addition to the ones listed above.
+
+With `safeIntegers: true`, `BIGINT` columns and `insertId` are returned as native `BigInt` values (see [BigInt Support](#bigint-support)). This maps to the connector's `bigIntAsNumber`/`insertIdAsNumber` options, which you may also set directly for finer control.
 
 The second constructor argument accepts a table options string used when creating tables (default: `'ENGINE=InnoDB PACK_KEYS=1 ROW_FORMAT=COMPRESSED'`).
 
@@ -84,7 +87,8 @@ const client = new MariaDB({
     port: 3306,
     user: 'someuser',
     password: 'somepassword',
-    database: 'somedatabase'
+    database: 'somedatabase',
+    safeIntegers: false // default: false (returns 64-bit integers and insertId as BigInt when true)
 });
 ```
 
@@ -100,11 +104,14 @@ const client = new Postgres({
     password: 'somepassword',
     database: 'somedatabase',
     ssl: false,              // default: false
-    rejectUnauthorized: false // default: false
+    rejectUnauthorized: false,// default: false
+    safeIntegers: false      // default: false (returns int8/bigint columns as BigInt when true)
 });
 ```
 
 The Postgres driver accepts all [`pg.PoolConfig`](https://node-postgres.com/) options in addition to the ones listed above.
+
+With `safeIntegers: true`, `BIGINT` (`int8`) columns are returned as native `BigInt` values via a per-pool type parser (pg's global type registry is left untouched). When `false`, `int8` is returned as a string — pg's precision-safe default. `int8[]` arrays remain strings regardless. Postgres does not expose an `insertId`; use `RETURNING`.
 
 ### SQLite
 
@@ -115,11 +122,32 @@ const client = new SQLite({
     filename: './data.db', // default: ':memory:'
     readonly: false,       // default: false
     foreignKeys: true,     // default: true (enables PRAGMA foreign_keys)
-    WALmode: true          // default: true (enables PRAGMA journal_mode=WAL)
+    WALmode: true,         // default: true (enables PRAGMA journal_mode=WAL)
+    safeIntegers: false    // default: false (returns 64-bit integers as BigInt when true)
 });
 ```
 
 SQLite instances are managed as singletons per filename, so multiple `SQLite` instances pointing to the same file share the underlying connection. All operations are serialized through a mutex for thread safety.
+
+#### BigInt Support
+
+SQLite stores integers as signed 64-bit values, which exceed the precision of a JavaScript `number` (safe only up to 2^53 - 1). Set `safeIntegers: true` to have `better-sqlite3` return 64-bit integer columns as native `BigInt` values, preserving full precision:
+
+```typescript
+const client = new SQLite({ filename: './data.db', safeIntegers: true });
+
+const [rows] = await client.query<{ id: bigint }>('SELECT id FROM ledger');
+// rows[0].id is a bigint, e.g. 9007199254740993n
+
+const [, meta] = await client.query('INSERT INTO ledger (id) VALUES (?)', 9007199254740993n);
+// meta.insertId is a bigint when safeIntegers is enabled
+```
+
+With `safeIntegers` left at its default of `false`, integer columns and `insertId` are returned as JS `number`s.
+
+`safeIntegers` is a connection-level setting. Because SQLite instances are singletons per filename, two `SQLite` objects opened against the same file with different `safeIntegers` values share one connection, and the last one resolved wins (see Known Limitations).
+
+The same `safeIntegers` option is available on the MySQL, MariaDB, and Postgres drivers, so `safeIntegers: true` yields `BigInt` on every driver. The default (`false`) return differs by driver: SQLite, MySQL, and MariaDB return a JS `number`, while Postgres returns `int8` as a string (its precision-safe default).
 
 #### PRAGMA Support
 
@@ -146,6 +174,8 @@ const [rows, meta, query] = await client.query<{
 // meta  - { changedRows, affectedRows, insertId?, length }
 // query - { query, values? } the executed query
 ```
+
+`insertId` is a `number` by default. With `safeIntegers: true` it is a `bigint` on SQLite, MySQL, and MariaDB (see BigInt Support). Postgres does not populate `insertId`.
 
 Query parameters use `?` placeholders across all drivers. The Postgres driver automatically converts these to `$1, $2, ...` numbered parameters internally.
 
@@ -399,7 +429,7 @@ type Database.Query.Result<T> = [T[], Database.Query.MetaData, Database.Query]
 type Database.Query.MetaData = {
     changedRows: number;
     affectedRows: number;
-    insertId?: number;
+    insertId?: number | bigint; // bigint on SQLite/MySQL/MariaDB when safeIntegers is enabled
     length: number;
 }
 
@@ -451,3 +481,9 @@ enum Database.Table.IndexType {
 - **SQLite transaction atomicity**: SQLite transactions use `better-sqlite3`'s native `transaction()` callback, which is all-or-nothing. Individual query `noError` flags cannot be honored per-query — if any query fails, the entire transaction rolls back.
 
 - **Column type validation**: Column types in `createTable` are validated against the pattern `/^[a-zA-Z][a-zA-Z0-9 (),]*$/`. Types must start with a letter and can only contain letters, digits, spaces, parentheses, and commas.
+
+- **SQLite `safeIntegers` is connection-level**: `safeIntegers` toggles the underlying `better-sqlite3` connection default. Since instances are singletons per filename, two `SQLite` objects opened against the same file with different `safeIntegers` values share one connection and the value applied last (as each instance first resolves its connection) takes effect for both. Use a consistent `safeIntegers` setting per file.
+
+- **`safeIntegers` default return type varies by driver**: With `safeIntegers: false` (the default), 64-bit integers come back as a JS `number` on SQLite, MySQL, and MariaDB (losing precision above 2^53), but as a string on Postgres (`int8` is precision-safe by default). Set `safeIntegers: true` for uniform `BigInt` results. On MySQL/MariaDB this now returns `number` by default; earlier versions implicitly returned `BigInt` from the connector.
+
+- **Postgres `int8[]` arrays**: `safeIntegers: true` converts scalar `int8`/`BIGINT` columns to `BigInt`, but `int8[]` array columns remain strings.

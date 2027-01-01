@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import { Pool, PoolClient, PoolConfig as PGPoolConfig } from 'pg';
+import { Pool, PoolClient, PoolConfig as PGPoolConfig, TypeOverrides } from 'pg';
 import Database from './database';
 
 export { Database };
@@ -38,6 +38,20 @@ export class Postgres extends Database {
         this.config.port ??= 5432;
         this.config.user ??= '';
         this.config.rejectUnauthorized ??= false;
+        this.config.safeIntegers ??= false;
+
+        // When enabled, return 64-bit integer (int8) columns as BigInt to
+        // preserve full precision. This is scoped to this pool's type parsers
+        // and does not mutate pg's global type parser registry. When disabled,
+        // pg's precision-safe default of returning int8 as a string is left in
+        // place.
+        if (this.config.safeIntegers) {
+            const types = new TypeOverrides(this.config.types);
+
+            types.setTypeParser(20, value => BigInt(value)); // int8 / bigint
+
+            this.config.types = types;
+        }
 
         if (this.config.ssl === true) {
             this.config.ssl = {
@@ -308,7 +322,16 @@ export class Postgres extends Database {
 }
 
 export namespace Postgres {
-    export type Config = PGPoolConfig & { rejectUnauthorized?: boolean };
+    export type Config = PGPoolConfig & {
+        rejectUnauthorized?: boolean;
+        /**
+         * Whether 64-bit integer (int8) columns are returned as BigInt to
+         * preserve full precision. When false, they are returned as strings
+         * (pg's precision-safe default). Postgres does not expose an insert id.
+         * @default false
+         */
+        safeIntegers?: boolean;
+    };
 
     export type Query = Database.Query;
 

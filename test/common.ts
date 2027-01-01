@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import assert from 'assert';
 import { config } from 'dotenv';
 import { createHash } from 'crypto';
@@ -231,5 +231,79 @@ export const runTests = (
             assert.notEqual(pre_rows.length, post_rows.length);
             assert.equal(post_rows.length, 0);
         });
+    });
+};
+
+/**
+ * Driver-agnostic BigInt (safeIntegers) coverage. `safe` is a connection opened
+ * with safeIntegers enabled; `control` a connection with the default settings.
+ * `defaultReturns` is the JS type a 64-bit integer column comes back as when
+ * safeIntegers is disabled (number on SQLite/MySQL/MariaDB, string on Postgres).
+ *
+ * The two connections use distinct table names so this is safe when `safe` and
+ * `control` point at the same database (MySQL/MariaDB/Postgres).
+ */
+export const runBigIntTests = (
+    safe: Database,
+    control: Database,
+    defaultReturns: 'number' | 'string'
+): void => {
+    // 2^53 + 1: the first integer a JS number cannot represent exactly
+    const big_value = 9007199254740993n;
+    const safe_table = `bigint_safe_${test_table}`;
+    const control_table = `bigint_ctrl_${test_table}`;
+
+    // bind the value as a string so the assertion targets the return path (what
+    // safeIntegers changes) rather than driver-specific parameter serialization
+    const columns = [
+        { name: 'id', type: 'integer' },
+        { name: 'value', type: 'bigint' }
+    ];
+
+    after(async () => {
+        try {
+            await safe.dropTable(safe_table);
+        } catch {}
+        try {
+            await control.dropTable(control_table);
+        } catch {}
+    });
+
+    it('returns 64-bit integer columns as bigint when safeIntegers is enabled', async () => {
+        await safe.dropTable(safe_table);
+        await safe.createTable(safe_table, columns, ['id']);
+
+        await safe.query(
+            `INSERT INTO ${safe.escapeId(safe_table)} (${safe.escapeId('id')}, ${safe.escapeId('value')}) ` +
+            'VALUES (?, ?)',
+            1, big_value.toString()
+        );
+
+        const [rows] = await safe.query<{ value: bigint }>(
+            `SELECT ${safe.escapeId('value')} FROM ${safe.escapeId(safe_table)} WHERE ${safe.escapeId('id')} = ?`,
+            1
+        );
+
+        assert.equal(typeof rows[0].value, 'bigint', 'value should be a bigint');
+        assert.equal(rows[0].value, big_value, 'value should preserve full 64-bit precision');
+    });
+
+    it(`returns 64-bit integer columns as ${defaultReturns} by default`, async () => {
+        await control.dropTable(control_table);
+        await control.createTable(control_table, columns, ['id']);
+
+        await control.query(
+            `INSERT INTO ${control.escapeId(control_table)} ` +
+            `(${control.escapeId('id')}, ${control.escapeId('value')}) VALUES (?, ?)`,
+            1, big_value.toString()
+        );
+
+        const [rows] = await control.query<{ value: number | string }>(
+            `SELECT ${control.escapeId('value')} FROM ${control.escapeId(control_table)} ` +
+            `WHERE ${control.escapeId('id')} = ?`,
+            1
+        );
+
+        assert.equal(typeof rows[0].value, defaultReturns, `value should be a ${defaultReturns} by default`);
     });
 };

@@ -1,6 +1,7 @@
 {
   "name": "@gibme/sql",
-  "version": "22.0.0",
+  "version": "24.0.0",
+  "packageManager": "yarn@4.18.0",
   "description": "Unified TypeScript database abstraction for MySQL, MariaDB, PostgreSQL, and SQLite with connection pooling, transactions, and bulk operations",
   "keywords": [
     "database",
@@ -64,14 +65,14 @@
   "license": "MIT",
   "scripts": {
     "build": "yarn build:typescript",
-    "build:docs": "./node_modules/.bin/typedoc",
-    "build:typescript": "./node_modules/.bin/tsc",
+    "build:docs": "typedoc",
+    "build:typescript": "tsc",
     "test": "yarn test:style && yarn test:typecheck && yarn test:units",
-    "test:typecheck": "./node_modules/.bin/tsc --noEmit",
+    "test:typecheck": "tsc --noEmit",
     "test:style": "yarn style",
     "test:units": "node --import tsx --test --test-timeout 1440000 test/test.ts",
-    "style": "./node_modules/.bin/eslint src/**/*.ts test/**/*.ts",
-    "fix-style": "./node_modules/.bin/eslint --fix src/**/*.ts test/**/*.ts",
+    "style": "eslint src/**/*.ts test/**/*.ts",
+    "fix-style": "eslint --fix src/**/*.ts test/**/*.ts",
     "fix:style": "yarn fix-style",
     "prepublishOnly": "yarn build"
   },
@@ -84,7 +85,7 @@
   },
   "homepage": "https://gibme-npm.github.io/sql/",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "engineStrict": true,
   "author": {
@@ -92,33 +93,29 @@
     "email": "brandonlehmann@gmail.com"
   },
   "dependencies": {
-    "@types/better-sqlite3": "^7.6.13",
-    "@types/pg": "^8.20.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/pg": "^8.23.1",
     "@types/pg-format": "^1.0.5",
     "@types/sqlstring": "^2.3.2",
     "async-mutex": "^0.5.0",
-    "better-sqlite3": "^12.8.0",
-    "mariadb": "^3.5.2",
-    "pg": "^8.20.0",
+    "better-sqlite3": "^13.2.0",
+    "mariadb": "^3.5.6",
+    "pg": "^8.23.1",
     "pg-format": "^1.0.4",
     "sqlstring": "^2.3.3"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.3.5",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^25.5.2",
-    "@typescript-eslint/eslint-plugin": "^8.58.0",
-    "@typescript-eslint/parser": "^8.58.0",
-    "dotenv": "^17.4.0",
-    "eslint": "^10.1.0",
-    "eslint-config-standard": "^17.1.0",
-    "eslint-plugin-import": "^2.32.0",
-    "eslint-plugin-n": "^17.24.0",
-    "eslint-plugin-node": "^11.1.0",
-    "eslint-plugin-promise": "^7.2.1",
-    "globals": "^17.4.0",
-    "tsx": "^4.19.4",
-    "typedoc": "^0.28.18",
-    "typescript": "^6.0.2"
+    "@types/node": "^26.6.12",
+    "dotenv": "^18.0.10",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "tsx": "^4.23.18",
+    "typedoc": "^0.28.20",
+    "typescript": "^6.0.2",
+    "typescript-eslint": "^8.79.0"
+  },
+  "resolutions": {
+    "minimatch": "^11.0.8"
   }
 }

@@ -41,6 +41,7 @@ export class SQLite extends Database {
         this.config.readonly ??= false;
         this.config.foreignKeys ??= true;
         this.config.WALmode ??= true;
+        this.config.safeIntegers ??= false;
 
         if (this.config.filename.toLowerCase() !== ':memory:') {
             this.config.filename = resolve(this.config.filename);
@@ -222,6 +223,8 @@ export class SQLite extends Database {
             await this.database.setPragma('foreign_keys', true);
         }
 
+        this.database.setSafeIntegers(this.config.safeIntegers ?? false);
+
         return this.database;
     }
 }
@@ -248,6 +251,13 @@ export namespace SQLite {
          * @default true
          */
         WALmode: boolean;
+        /**
+         * Whether 64-bit integer columns are returned as BigInt to preserve
+         * full precision. When false, they are returned as JS numbers (which
+         * may lose precision above 2^53).
+         * @default false
+         */
+        safeIntegers: boolean;
     }
 
     export type Query = Database.Query;

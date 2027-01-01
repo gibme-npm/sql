@@ -25,7 +25,7 @@ export { Database };
 
 type OkPacket = {
     affectedRows: number;
-    insertId: number;
+    insertId: number | bigint;
     changedRows?: number;
 }
 
@@ -62,6 +62,13 @@ export class MySQL extends Database {
         this.config.rejectUnauthorized ??= false;
         this.config.allowPublicKeyRetrieval ??= true;
         this.config.multipleStatements = false;
+        this.config.safeIntegers ??= false;
+
+        // Translate the safeIntegers opt-in into the mariadb connector's native
+        // options so that 64-bit integer columns and the insert id are returned
+        // as BigInt (full precision) when enabled, or as JS numbers when not.
+        this.config.bigIntAsNumber ??= !this.config.safeIntegers;
+        this.config.insertIdAsNumber ??= !this.config.safeIntegers;
 
         if (this.config.useSSL) {
             this.config.ssl ||= {
@@ -292,7 +299,17 @@ export class MySQL extends Database {
 }
 
 export namespace MySQL {
-    export type Config = MySQLPoolConfig & { rejectUnauthorized?: boolean; useSSL?: boolean };
+    export type Config = MySQLPoolConfig & {
+        rejectUnauthorized?: boolean;
+        useSSL?: boolean;
+        /**
+         * Whether 64-bit integer columns and the insert id are returned as
+         * BigInt to preserve full precision. When false, they are returned as
+         * JS numbers (which may lose precision above 2^53).
+         * @default false
+         */
+        safeIntegers?: boolean;
+    };
 
     export type Query = Database.Query;
 
